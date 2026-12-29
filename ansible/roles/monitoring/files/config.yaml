@@ -4,9 +4,10 @@ storage:
 
 alerting:
   ntfy:
-    topic: "__NTFY_TOPIC__"
+    topic: "${NTFY_TOPIC}"
     priority: 3
-__NTFY_TOKEN_LINE__    default-alert:
+    token: "${NTFY_TOKEN}"
+    default-alert:
       enabled: true
       failure-threshold: 3
       success-threshold: 2
@@ -64,32 +65,30 @@ endpoints:
 
   - name: outside-heartbeat
     group: monitor
-    url: "__HEALTHCHECKS_PING_URL__"
+    url: "${HEALTHCHECKS_PING_URL}"
     interval: 5m
+    ui:
+      hide-url: true
     conditions:
       - "[STATUS] == 200"
 
 external-endpoints:
   - name: backup
     group: copies
-    token: "__EXTERNAL_TOKEN__"
+    token: "${EXTERNAL_TOKEN}"
     heartbeat:
       interval: 90m
     alerts:
       - type: ntfy
         failure-threshold: 1
         success-threshold: 1
-        send-on-resolved: true
-        minimum-reminder-interval: 24h
         description: Newest backup is missing, damaged or over 30 hours old, or its check went silent
 
   - name: disk
     group: copies
-    token: "__EXTERNAL_TOKEN__"
+    token: "${EXTERNAL_TOKEN}"
     alerts:
       - type: ntfy
         failure-threshold: 1
         success-threshold: 1
-        send-on-resolved: true
-        minimum-reminder-interval: 24h
         description: Home Assistant Pi disk is over 85 percent full

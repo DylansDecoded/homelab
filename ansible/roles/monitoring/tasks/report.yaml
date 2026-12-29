@@ -1,28 +1,4 @@
 ---
-- name: Install the hourly report script
-  copy:
-    src: ha-monitor-report.sh
-    dest: "{{ monitoring_report_script }}"
-    owner: root
-    group: root
-    mode: "0700"
-
-- name: Install the hourly schedule
-  copy:
-    src: ha-monitor.cron
-    dest: "{{ monitoring_cron_file }}"
-    owner: root
-    group: root
-    mode: "0644"
-
-- name: Place the token header example
-  copy:
-    src: ha-monitor.token.example
-    dest: /root/ha-monitor.token.example
-    owner: root
-    group: root
-    mode: "0600"
-
 - name: Check the token header file
   stat:
     path: "{{ monitoring_token_file }}"
@@ -51,3 +27,27 @@
       - "{{ monitoring_token_file }}"
   changed_when: false
   no_log: true
+
+- name: Place the token header example
+  copy:
+    src: ha-monitor.token.example
+    dest: /root/ha-monitor.token.example
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Install the hourly report script
+  copy:
+    src: ha-monitor-report.sh
+    dest: "{{ monitoring_report_script }}"
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Install the hourly schedule
+  copy:
+    src: ha-monitor.cron
+    dest: "{{ monitoring_cron_file }}"
+    owner: root
+    group: root
+    mode: "0644"

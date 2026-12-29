@@ -22,10 +22,16 @@ mount_backup() {
   if [ ! -f "$cred" ]; then
     return 1
   fi
-  mkdir -p "$mount_point"
-  if mountpoint -q "$mount_point"; then
+  # timeout exits 124 when the mount is stuck. Do not try to mount over it.
+  timeout "$nas_timeout" mountpoint -q "$mount_point"
+  status=$?
+  if [ "$status" -eq 0 ]; then
     return 0
   fi
+  if [ "$status" -eq 124 ]; then
+    return 1
+  fi
+  mkdir -p "$mount_point"
   timeout "$nas_timeout" mount -t cifs //10.1.20.210/dylan "$mount_point" \
     -o "credentials=$cred,uid=dylan,gid=dylan,file_mode=0600,dir_mode=0700,noserverino"
 }

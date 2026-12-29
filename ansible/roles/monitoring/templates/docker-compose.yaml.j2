@@ -16,6 +16,11 @@ services:
       - "{{ monitoring_web_name }}:{{ monitoring_web_address }}"
     environment:
       GATUS_CONFIG_PATH: /config/config.yaml
+      # Compose refuses to start when a required value is missing or empty.
+      NTFY_TOPIC: ${NTFY_TOPIC:?}
+      EXTERNAL_TOKEN: ${EXTERNAL_TOKEN:?}
+      HEALTHCHECKS_PING_URL: ${HEALTHCHECKS_PING_URL:?}
+      NTFY_TOKEN: ${NTFY_TOKEN:-}
     volumes:
       - ./config.yaml:/config/config.yaml:ro
       - gatus-data:/data

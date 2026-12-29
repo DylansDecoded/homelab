@@ -9,42 +9,62 @@
 
 - name: Place the secrets example
   copy:
-    src: secrets.env.example
-    dest: "{{ monitoring_base_dir }}/secrets.env.example"
+    src: .env.example
+    dest: "{{ monitoring_base_dir }}/.env.example"
     owner: root
     group: root
     mode: "0600"
 
-- name: Place the Gatus config template
+- name: Check the monitor secrets file
+  stat:
+    path: "{{ monitoring_base_dir }}/.env"
+  register: monitoring_env
+
+- name: Refuse a missing or readable secrets file
+  assert:
+    that:
+      - monitoring_env.stat.exists
+      - monitoring_env.stat.pw_name == "root"
+      - monitoring_env.stat.mode == "0600"
+    fail_msg: >-
+      Create /opt/docker/monitoring/.env from .env.example, owner root, mode 0600.
+      The directory does not exist until this play creates it.
+
+- name: Refuse an empty required secret or a bad ntfy token
+  command:
+    argv:
+      - python3
+      - -c
+      - |
+        import pathlib, sys
+        text = pathlib.Path(sys.argv[1]).read_text()
+        values = {}
+        for raw in text.splitlines():
+            line = raw.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            values[key.strip()] = value.strip().strip('"')
+        missing = [
+            key
+            for key in ("NTFY_TOPIC", "EXTERNAL_TOKEN", "HEALTHCHECKS_PING_URL")
+            if not values.get(key)
+        ]
+        token = values.get("NTFY_TOKEN", "")
+        if missing or (token and not token.startswith("tk_")):
+            sys.exit(1)
+      - "{{ monitoring_base_dir }}/.env"
+  changed_when: false
+  no_log: true
+
+- name: Place the Gatus config
   copy:
-    src: config.yaml.template
-    dest: "{{ monitoring_base_dir }}/config.yaml.template"
+    src: config.yaml
+    dest: "{{ monitoring_base_dir }}/config.yaml"
     owner: root
     group: root
     mode: "0644"
-
-- name: Place the config renderer
-  copy:
-    src: render-config.py
-    dest: "{{ monitoring_base_dir }}/render-config.py"
-    owner: root
-    group: root
-    mode: "0700"
-
-- name: Remember the current config checksum
-  stat:
-    path: "{{ monitoring_base_dir }}/config.yaml"
-  register: monitoring_config_before
-
-- name: Render the Gatus config from the on-host secrets file
-  command: python3 {{ monitoring_base_dir }}/render-config.py {{ monitoring_base_dir }}
-  register: monitoring_render
-  changed_when: false
-
-- name: Read the rendered config checksum
-  stat:
-    path: "{{ monitoring_base_dir }}/config.yaml"
-  register: monitoring_config_after
+  notify: Restart the monitor
 
 - name: Deploy the monitor compose file
   template:
@@ -53,21 +73,10 @@
     owner: root
     group: root
     mode: "0644"
-  register: monitoring_compose
+  notify: Restart the monitor
 
 - name: Start the monitor
   community.docker.docker_compose_v2:
     project_src: "{{ monitoring_base_dir }}"
     state: present
     pull: missing
-  register: monitoring_started
-
-- name: Restart the monitor when its config changed
-  assert:
-    that: true
-  changed_when: true
-  notify: Restart the monitor
-  when: >-
-    monitoring_compose is changed
-    or (monitoring_config_before.stat.checksum | default(""))
-       != (monitoring_config_after.stat.checksum | default(""))

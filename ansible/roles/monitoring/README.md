@@ -23,7 +23,16 @@ A quiet backup report is noticed after 1.5 to 3 hours, because Gatus checks sile
 
 ## Secrets
 
-Copy `files/secrets.env.example` to `secrets.env` on the media Pi, mode `0600`, owner root. Copy `files/ha-monitor.token.example` to `/root/ha-monitor.token` on the Home Assistant Pi, same mode. Fill the values there. The example files have no values, and the filled files are not committed.
+The monitor directory does not exist until the play creates it. Create it first, then fill the secrets file there:
+
+```bash
+sudo mkdir -p /opt/docker/monitoring
+sudo cp .env.example /opt/docker/monitoring/.env
+sudo chmod 600 /opt/docker/monitoring/.env
+sudo chown root:root /opt/docker/monitoring/.env
+```
+
+Copy `files/ha-monitor.token.example` to `/root/ha-monitor.token` on the Home Assistant Pi, mode `0600`, owner root. Fill the values in both files on the Pis. The example files have no values, and the filled files are not committed.
 
 ntfy needs no app key. The topic is the channel name. An ntfy token is optional and, if set, must start with `tk_`. `EXTERNAL_TOKEN` must match the bearer value in the token file. The hourly script reads that header from the file and does not put it on the command line.
 
@@ -31,7 +40,7 @@ ntfy needs no app key. The topic is the channel name. An ntfy token is optional 
 
 `/etc/cron.d/ha-monitor` runs `/usr/local/sbin/ha-monitor-report.sh` at minute 40 as root. If `/mnt/ha-nas` is not mounted, the script mounts `//10.1.20.210/dylan` with the nightly job's options: `credentials=/root/.ha-backup-smb,uid=dylan,gid=dylan,file_mode=0600,dir_mode=0700,noserverino`. It does not mount read-only, because that would break the nightly job. It does not install packages and does not change the nightly job.
 
-The newest `ha-full-*.tar.gz` in `homelab-backups/home-assistant` passes when it is under 1,800 minutes old and `gzip -t` succeeds. Disk use of `/` fails when it is over 85 percent. NAS reads are wrapped in `timeout`.
+The newest `ha-full-*.tar.gz` in `homelab-backups/home-assistant` passes when it is under 1,800 minutes old and `gzip -t` succeeds. Disk use of `/` fails when it is over 85 percent. NAS reads, including the check for an existing mount, are wrapped in `timeout`.
 
 ## Playbook
 
