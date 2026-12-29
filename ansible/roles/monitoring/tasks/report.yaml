@@ -1,0 +1,45 @@
+---
+- name: Check the token header file
+  stat:
+    path: "{{ monitoring_token_file }}"
+  register: monitoring_token
+
+- name: Refuse a missing or readable token header
+  assert:
+    that:
+      - monitoring_token.stat.exists
+      - monitoring_token.stat.mode == "0600"
+    fail_msg: >-
+      Create /root/ha-monitor.token, mode 0600, with one non-empty
+      Authorization: Bearer line. The token stays in that file and never
+      goes on the command line.
+
+- name: Refuse an empty bearer value
+  command:
+    argv:
+      - grep
+      - -Eq
+      - "{{ item.pattern }}"
+      - "{{ monitoring_token_file }}"
+  loop:
+    - key: bearer
+      pattern: '^Authorization: Bearer [^[:space:]]+'
+  loop_control:
+    label: "{{ item.key }}"
+  changed_when: false
+
+- name: Install the hourly report script
+  copy:
+    src: ha-monitor-report.sh
+    dest: "{{ monitoring_report_script }}"
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Install the hourly schedule
+  copy:
+    src: ha-monitor.cron
+    dest: "{{ monitoring_cron_file }}"
+    owner: root
+    group: root
+    mode: "0644"

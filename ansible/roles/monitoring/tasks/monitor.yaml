@@ -1,0 +1,67 @@
+---
+- name: Ensure the monitor directory exists
+  file:
+    path: "{{ monitoring_base_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Check the monitor secrets file
+  stat:
+    path: "{{ monitoring_base_dir }}/.env"
+  register: monitoring_env
+
+- name: Refuse a missing or readable secrets file
+  assert:
+    that:
+      - monitoring_env.stat.exists
+      - monitoring_env.stat.pw_name == "root"
+      - monitoring_env.stat.mode == "0600"
+    fail_msg: >-
+      Create /opt/docker/monitoring/.env, owner root, mode 0600,
+      and fill NTFY_TOPIC, EXTERNAL_TOKEN, and HEALTHCHECKS_PING_URL.
+
+- name: Refuse an empty required secret or a bad ntfy token
+  command:
+    argv:
+      - grep
+      - -Eq
+      - "{{ item.pattern }}"
+      - "{{ monitoring_base_dir }}/.env"
+  loop:
+    - key: NTFY_TOPIC
+      pattern: '^NTFY_TOPIC=.+'
+    - key: EXTERNAL_TOKEN
+      pattern: '^EXTERNAL_TOKEN=.+'
+    - key: HEALTHCHECKS_PING_URL
+      pattern: '^HEALTHCHECKS_PING_URL=.+'
+    - key: NTFY_TOKEN
+      pattern: '^NTFY_TOKEN=$|^NTFY_TOKEN=tk_'
+  loop_control:
+    label: "{{ item.key }}"
+  changed_when: false
+
+- name: Place the Gatus config
+  copy:
+    src: config.yaml
+    dest: "{{ monitoring_base_dir }}/config.yaml"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart the monitor
+
+- name: Deploy the monitor compose file
+  template:
+    src: docker-compose.yaml.j2
+    dest: "{{ monitoring_base_dir }}/docker-compose.yaml"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart the monitor
+
+- name: Start the monitor
+  community.docker.docker_compose_v2:
+    project_src: "{{ monitoring_base_dir }}"
+    state: present
+    pull: missing

@@ -1,0 +1,13 @@
+---
+- name: Require the play to name which part to install
+  assert:
+    that: monitoring_part in ["monitor", "report"]
+    fail_msg: Set monitoring_part to monitor or report.
+
+- name: Install the monitor
+  include_tasks: monitor.yaml
+  when: monitoring_part == "monitor"
+
+- name: Install the hourly report
+  include_tasks: report.yaml
+  when: monitoring_part == "report"

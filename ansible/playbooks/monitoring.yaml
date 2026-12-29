@@ -1,0 +1,16 @@
+---
+- name: Deploy the homelab monitor
+  hosts: pi-media
+  become: yes
+  roles:
+    - role: monitoring
+      vars:
+        monitoring_part: monitor
+
+- name: Deploy the hourly backup and disk report
+  hosts: pi-homeauto
+  become: yes
+  roles:
+    - role: monitoring
+      vars:
+        monitoring_part: report

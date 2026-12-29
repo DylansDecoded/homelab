@@ -2,3 +2,8 @@
 .env
 .archive
 .vscode
+
+# Filled monitor secrets stay on the Pis. Commit only the empty examples.
+ansible/roles/monitoring/**/.env
+ansible/roles/monitoring/**/secrets.env
+ansible/roles/monitoring/**/ha-monitor.token
