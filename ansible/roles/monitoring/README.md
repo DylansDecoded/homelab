@@ -23,16 +23,31 @@ A quiet backup report is noticed after 1.5 to 3 hours, because Gatus checks sile
 
 ## Secrets
 
-The monitor directory does not exist until the play creates it. Create it first, then fill the secrets file there:
+Create both files on the Pis before the play runs. These commands do not need the repository to be on the Pi. `install` replaces a file, so use it only to create one that is not there yet.
+
+On the media Pi:
 
 ```bash
-sudo mkdir -p /opt/docker/monitoring
-sudo cp .env.example /opt/docker/monitoring/.env
-sudo chmod 600 /opt/docker/monitoring/.env
-sudo chown root:root /opt/docker/monitoring/.env
+sudo install -d -m 755 /opt/docker/monitoring
+sudo install -m 600 -o root -g root /dev/null /opt/docker/monitoring/.env
 ```
 
-Copy `files/ha-monitor.token.example` to `/root/ha-monitor.token` on the Home Assistant Pi, mode `0600`, owner root. Fill the values in both files on the Pis. The example files have no values, and the filled files are not committed.
+Then add these lines and fill the values. Leave `NTFY_TOKEN` empty when it is not used:
+
+```
+NTFY_TOPIC=
+NTFY_TOKEN=
+EXTERNAL_TOKEN=
+HEALTHCHECKS_PING_URL=
+```
+
+On the Home Assistant Pi:
+
+```bash
+sudo install -m 600 -o root -g root /dev/null /root/ha-monitor.token
+```
+
+Then add one line, `Authorization: Bearer`, and the bearer value. The filled files are not committed. The repository examples are empty and are not copied onto the Pis.
 
 ntfy needs no app key. The topic is the channel name. An ntfy token is optional and, if set, must start with `tk_`. `EXTERNAL_TOKEN` must match the bearer value in the token file. The hourly script reads that header from the file and does not put it on the command line.
 

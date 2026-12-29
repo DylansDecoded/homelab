@@ -7,14 +7,6 @@
     group: root
     mode: "0755"
 
-- name: Place the secrets example
-  copy:
-    src: .env.example
-    dest: "{{ monitoring_base_dir }}/.env.example"
-    owner: root
-    group: root
-    mode: "0600"
-
 - name: Check the monitor secrets file
   stat:
     path: "{{ monitoring_base_dir }}/.env"
@@ -27,35 +19,28 @@
       - monitoring_env.stat.pw_name == "root"
       - monitoring_env.stat.mode == "0600"
     fail_msg: >-
-      Create /opt/docker/monitoring/.env from .env.example, owner root, mode 0600.
-      The directory does not exist until this play creates it.
+      Create /opt/docker/monitoring/.env, owner root, mode 0600,
+      and fill NTFY_TOPIC, EXTERNAL_TOKEN, and HEALTHCHECKS_PING_URL.
 
 - name: Refuse an empty required secret or a bad ntfy token
   command:
     argv:
-      - python3
-      - -c
-      - |
-        import pathlib, sys
-        text = pathlib.Path(sys.argv[1]).read_text()
-        values = {}
-        for raw in text.splitlines():
-            line = raw.strip()
-            if not line or line.startswith("#") or "=" not in line:
-                continue
-            key, value = line.split("=", 1)
-            values[key.strip()] = value.strip().strip('"')
-        missing = [
-            key
-            for key in ("NTFY_TOPIC", "EXTERNAL_TOKEN", "HEALTHCHECKS_PING_URL")
-            if not values.get(key)
-        ]
-        token = values.get("NTFY_TOKEN", "")
-        if missing or (token and not token.startswith("tk_")):
-            sys.exit(1)
+      - grep
+      - -Eq
+      - "{{ item.pattern }}"
       - "{{ monitoring_base_dir }}/.env"
+  loop:
+    - key: NTFY_TOPIC
+      pattern: '^NTFY_TOPIC=.+'
+    - key: EXTERNAL_TOKEN
+      pattern: '^EXTERNAL_TOKEN=.+'
+    - key: HEALTHCHECKS_PING_URL
+      pattern: '^HEALTHCHECKS_PING_URL=.+'
+    - key: NTFY_TOKEN
+      pattern: '^NTFY_TOKEN=$|^NTFY_TOKEN=tk_'
+  loop_control:
+    label: "{{ item.key }}"
   changed_when: false
-  no_log: true
 
 - name: Place the Gatus config
   copy:

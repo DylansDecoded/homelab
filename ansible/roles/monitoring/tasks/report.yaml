@@ -10,31 +10,23 @@
       - monitoring_token.stat.exists
       - monitoring_token.stat.mode == "0600"
     fail_msg: >-
-      Create /root/ha-monitor.token from ha-monitor.token.example, mode 0600.
-      The token stays in that file and never goes on the command line.
+      Create /root/ha-monitor.token, mode 0600, with one non-empty
+      Authorization: Bearer line. The token stays in that file and never
+      goes on the command line.
 
-- name: Refuse an empty token header
+- name: Refuse an empty bearer value
   command:
     argv:
-      - python3
-      - -c
-      - |
-        import pathlib, sys
-        text = pathlib.Path(sys.argv[1]).read_text()
-        line = next((item for item in text.splitlines() if item.startswith("Authorization:")), "")
-        value = line.split("Bearer", 1)[1].strip() if "Bearer" in line else ""
-        sys.exit(0 if value else 1)
+      - grep
+      - -Eq
+      - "{{ item.pattern }}"
       - "{{ monitoring_token_file }}"
+  loop:
+    - key: bearer
+      pattern: '^Authorization: Bearer [^[:space:]]+'
+  loop_control:
+    label: "{{ item.key }}"
   changed_when: false
-  no_log: true
-
-- name: Place the token header example
-  copy:
-    src: ha-monitor.token.example
-    dest: /root/ha-monitor.token.example
-    owner: root
-    group: root
-    mode: "0600"
 
 - name: Install the hourly report script
   copy:
