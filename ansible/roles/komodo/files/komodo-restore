@@ -1,0 +1,69 @@
+#!/bin/sh
+# Restore refuses to continue when the encryption key is missing or stored
+# inside the database backup directory. The key decrypts the dump; keeping
+# them together would reveal the secrets the dump still holds.
+set -eu
+
+key="/var/backups/komodo/keys/encryption.key"
+core_key="/var/backups/komodo/keys/core.key"
+database="/var/backups/komodo/database"
+apply=0
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --apply)
+      apply=1
+      ;;
+    --key)
+      key="$2"
+      shift
+      ;;
+    --core-key)
+      core_key="$2"
+      shift
+      ;;
+    --database)
+      database="$2"
+      shift
+      ;;
+    *)
+      echo "Restore stopped: unknown argument." >&2
+      exit 1
+      ;;
+  esac
+  shift
+done
+
+if [ ! -s "$key" ] || [ ! -s "$core_key" ]; then
+  echo "Restore stopped: the key backup is missing." >&2
+  exit 1
+fi
+
+case "$key" in
+  "$database"|"$database"/*)
+    echo "Restore stopped: the encryption key is inside the database backup." >&2
+    exit 1
+    ;;
+esac
+
+if [ ! -d "$database" ]; then
+  echo "Restore stopped: the database backup directory is missing." >&2
+  exit 1
+fi
+
+echo "1. Stop Core. Leave the database volume in place until the dump is chosen."
+echo "2. Copy the key backup back to /opt/docker/komodo/core-keys/encryption.key, mode 0600."
+echo "3. Copy the Core key backup back to /opt/docker/komodo/core-keys/core.key, mode 0600."
+echo "4. Drop the target database if it already has documents. A restore does not clear it."
+echo "5. Run km database restore inside the Core image, with the database target variables set from secrets.env. Do not pass those values on the command line of this script."
+echo "6. Start Core and confirm an agent reconnects before any workload deploy."
+
+if [ "$apply" -eq 0 ]; then
+  echo "Stopped before any copy or restore. Pass --apply only on the Core host during recovery."
+  exit 0
+fi
+
+install -d -m 700 /opt/docker/komodo/core-keys
+install -m 600 "$key" /opt/docker/komodo/core-keys/encryption.key
+install -m 600 "$core_key" /opt/docker/komodo/core-keys/core.key
+echo "Keys copied. Run the database restore from the Core image next. This script does not start containers."

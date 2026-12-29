@@ -1,0 +1,13 @@
+---
+- name: Require the play to name which part to install
+  assert:
+    that: komodo_part in ["core", "periphery"]
+    fail_msg: Set komodo_part to core or periphery.
+
+- name: Install Core and its database
+  include_tasks: core.yaml
+  when: komodo_part == "core"
+
+- name: Install a Periphery agent
+  include_tasks: periphery.yaml
+  when: komodo_part == "periphery"

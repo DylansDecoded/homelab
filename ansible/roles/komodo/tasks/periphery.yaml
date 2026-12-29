@@ -1,0 +1,122 @@
+---
+- name: Refuse agent enrollment until two-factor sign-in is confirmed
+  command:
+    argv:
+      - python3
+      - "{{ role_path }}/files/komodo_access.py"
+      - check-enrollment
+      - "{{ 'true' if komodo_two_factor_confirmed | bool else 'false' }}"
+  delegate_to: localhost
+  become: false
+  changed_when: false
+
+- name: Refuse a Core address that is not the private VPN
+  command:
+    argv:
+      - python3
+      - "{{ role_path }}/files/komodo_access.py"
+      - check-address
+      - "{{ komodo_vpn_address }}"
+  delegate_to: localhost
+  become: false
+  changed_when: false
+
+- name: Ensure the agent directory exists
+  file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  loop:
+    - "{{ komodo_periphery_dir }}"
+    - "{{ komodo_periphery_dir }}/keys"
+    - /etc/komodo
+
+- name: Check the agent secrets file
+  stat:
+    path: "{{ komodo_periphery_dir }}/secrets.env"
+  register: komodo_agent_secrets
+
+- name: Refuse a missing or readable agent secrets file
+  assert:
+    that:
+      - komodo_agent_secrets.stat.exists
+      - komodo_agent_secrets.stat.pw_name == "root"
+      - komodo_agent_secrets.stat.mode == "0600"
+    fail_msg: Create /opt/docker/komodo-periphery/secrets.env, owner root, mode 0600, from the empty example.
+
+- name: Refuse a sample onboarding key
+  command:
+    argv:
+      - python3
+      - "{{ role_path }}/files/komodo_access.py"
+      - check-periphery-secrets
+      - "{{ komodo_periphery_dir }}/secrets.env"
+  changed_when: false
+
+- name: Check the Core certificate copy
+  stat:
+    path: "{{ komodo_periphery_dir }}/core.crt"
+  register: komodo_core_cert
+
+- name: Refuse a missing Core certificate
+  assert:
+    that:
+      - komodo_core_cert.stat.exists
+      - komodo_core_cert.stat.pw_name == "root"
+      - komodo_core_cert.stat.mode == "0644"
+    fail_msg: Copy the Core certificate to /opt/docker/komodo-periphery/core.crt, owner root, mode 0644. Do not copy the key.
+
+- name: Build the agent trust bundle
+  command:
+    argv:
+      - python3
+      - "{{ role_path }}/files/komodo_access.py"
+      - write-bundle
+      - --system-ca
+      - /etc/ssl/certs/ca-certificates.crt
+      - --core-cert
+      - "{{ komodo_periphery_dir }}/core.crt"
+      - --dest
+      - "{{ komodo_periphery_dir }}/ca-bundle.crt"
+  register: komodo_bundle
+  changed_when: komodo_bundle.stdout | trim == "wrote"
+
+- name: Keep the trust bundle readable
+  file:
+    path: "{{ komodo_periphery_dir }}/ca-bundle.crt"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Render the agent compose file
+  command:
+    argv:
+      - python3
+      - "{{ role_path }}/files/komodo_access.py"
+      - render-periphery
+      - --address
+      - "{{ komodo_vpn_address }}"
+      - --server-name
+      - "{{ komodo_server_name }}"
+      - --confirmation
+      - "{{ 'true' if komodo_two_factor_confirmed | bool else 'false' }}"
+      - --dest
+      - "{{ komodo_periphery_dir }}/docker-compose.yaml"
+  register: komodo_agent_render
+  changed_when: komodo_agent_render.stdout | trim == "wrote"
+
+- name: Keep the agent compose file private
+  file:
+    path: "{{ komodo_periphery_dir }}/docker-compose.yaml"
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Start the agent
+  community.docker.docker_compose_v2:
+    project_src: "{{ komodo_periphery_dir }}"
+    project_name: komodo-periphery
+    state: present
+    pull: missing

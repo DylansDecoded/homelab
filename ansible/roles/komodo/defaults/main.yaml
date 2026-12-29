@@ -1,0 +1,10 @@
+---
+komodo_part: ""
+komodo_base_dir: /opt/docker/komodo
+komodo_periphery_dir: /opt/docker/komodo-periphery
+komodo_vpn_address: ""
+komodo_two_factor_confirmed: false
+komodo_server_name: "{{ inventory_hostname }}"
+komodo_key_backup_dir: /var/backups/komodo/keys
+komodo_database_backup_dir: /var/backups/komodo/database
+komodo_restore_script: /usr/local/sbin/komodo-restore

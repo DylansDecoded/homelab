@@ -1,0 +1,18 @@
+---
+# Opt-in. This file is not included from the site play. Running it installs
+# Komodo. It does not enroll a VPN account or move a workload.
+- name: Install Komodo Core
+  hosts: pi-media
+  become: yes
+  roles:
+    - role: komodo
+      vars:
+        komodo_part: core
+
+- name: Install Komodo Periphery
+  hosts: komodo_agents
+  become: yes
+  roles:
+    - role: komodo
+      vars:
+        komodo_part: periphery
