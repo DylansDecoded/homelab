@@ -1,0 +1,18 @@
+---
+# Pinned monitor image. Alerts leave through public DNS when house DNS is down.
+monitoring_image: twinproduction/gatus:v5.38.0
+monitoring_base_dir: /opt/docker/monitoring
+monitoring_container_name: gatus
+monitoring_restart: unless-stopped
+monitoring_bind_port: 8090
+monitoring_container_port: 8080
+monitoring_public_dns:
+  - 1.1.1.1
+  - 8.8.8.8
+# The web name is forced to the web Pi inside the container, so a DNS or
+# Home Assistant fault does not open a second alert.
+monitoring_web_name: hass.robsonhome.cloud
+monitoring_web_address: 10.1.20.92
+monitoring_report_script: /usr/local/sbin/ha-monitor-report.sh
+monitoring_cron_file: /etc/cron.d/ha-monitor
+monitoring_token_file: /root/ha-monitor.token

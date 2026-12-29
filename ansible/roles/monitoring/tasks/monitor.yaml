@@ -1,0 +1,73 @@
+---
+- name: Ensure the monitor directory exists
+  file:
+    path: "{{ monitoring_base_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Place the secrets example
+  copy:
+    src: secrets.env.example
+    dest: "{{ monitoring_base_dir }}/secrets.env.example"
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Place the Gatus config template
+  copy:
+    src: config.yaml.template
+    dest: "{{ monitoring_base_dir }}/config.yaml.template"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Place the config renderer
+  copy:
+    src: render-config.py
+    dest: "{{ monitoring_base_dir }}/render-config.py"
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Remember the current config checksum
+  stat:
+    path: "{{ monitoring_base_dir }}/config.yaml"
+  register: monitoring_config_before
+
+- name: Render the Gatus config from the on-host secrets file
+  command: python3 {{ monitoring_base_dir }}/render-config.py {{ monitoring_base_dir }}
+  register: monitoring_render
+  changed_when: false
+
+- name: Read the rendered config checksum
+  stat:
+    path: "{{ monitoring_base_dir }}/config.yaml"
+  register: monitoring_config_after
+
+- name: Deploy the monitor compose file
+  template:
+    src: docker-compose.yaml.j2
+    dest: "{{ monitoring_base_dir }}/docker-compose.yaml"
+    owner: root
+    group: root
+    mode: "0644"
+  register: monitoring_compose
+
+- name: Start the monitor
+  community.docker.docker_compose_v2:
+    project_src: "{{ monitoring_base_dir }}"
+    state: present
+    pull: missing
+  register: monitoring_started
+
+- name: Restart the monitor when its config changed
+  assert:
+    that: true
+  changed_when: true
+  notify: Restart the monitor
+  when: >-
+    monitoring_compose is changed
+    or (monitoring_config_before.stat.checksum | default(""))
+       != (monitoring_config_after.stat.checksum | default(""))

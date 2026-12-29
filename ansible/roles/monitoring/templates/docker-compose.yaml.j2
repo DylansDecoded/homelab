@@ -1,0 +1,24 @@
+---
+services:
+  gatus:
+    image: {{ monitoring_image }}
+    container_name: {{ monitoring_container_name }}
+    restart: {{ monitoring_restart }}
+    ports:
+      - "{{ monitoring_bind_port }}:{{ monitoring_container_port }}"
+    # Public resolvers, so an alert still leaves when house DNS is down.
+    # The web name is pinned below so that check does not use either resolver.
+    dns:
+{% for server in monitoring_public_dns %}
+      - {{ server }}
+{% endfor %}
+    extra_hosts:
+      - "{{ monitoring_web_name }}:{{ monitoring_web_address }}"
+    environment:
+      GATUS_CONFIG_PATH: /config/config.yaml
+    volumes:
+      - ./config.yaml:/config/config.yaml:ro
+      - gatus-data:/data
+
+volumes:
+  gatus-data:

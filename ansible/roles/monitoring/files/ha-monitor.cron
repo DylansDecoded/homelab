@@ -1,0 +1,4 @@
+# Hourly backup and disk report. The token stays in /root/ha-monitor.token.
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+40 * * * * root /usr/local/sbin/ha-monitor-report.sh
