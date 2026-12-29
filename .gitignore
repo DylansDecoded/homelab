@@ -7,3 +7,7 @@
 ansible/roles/monitoring/**/.env
 ansible/roles/monitoring/**/secrets.env
 ansible/roles/monitoring/**/ha-monitor.token
+
+# Filled Komodo secrets and rendered host files stay on the hosts.
+ansible/roles/komodo/**/secrets.env
+ansible/roles/komodo/**/.env

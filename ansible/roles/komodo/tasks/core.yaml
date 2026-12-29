@@ -1,0 +1,163 @@
+---
+- name: Refuse a dashboard address that is not the private VPN
+  command:
+    argv:
+      - python3
+      - "{{ role_path }}/files/komodo_access.py"
+      - check-address
+      - "{{ komodo_vpn_address }}"
+  delegate_to: localhost
+  become: false
+  changed_when: false
+
+- name: Refuse a VPN address that is not assigned on this host
+  assert:
+    that: komodo_vpn_address in ansible_all_ipv4_addresses + ansible_all_ipv6_addresses
+    fail_msg: The VPN address is not assigned on this host. This play does not enroll a VPN.
+
+- name: Ensure the Core directory exists
+  file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  loop:
+    - "{{ komodo_base_dir }}"
+    - "{{ komodo_base_dir }}/core-keys"
+    - "{{ komodo_base_dir }}/tls"
+    - "{{ komodo_key_backup_dir }}"
+    - "{{ komodo_database_backup_dir }}"
+
+- name: Check the Core secrets file
+  stat:
+    path: "{{ komodo_base_dir }}/secrets.env"
+  register: komodo_secrets
+
+- name: Refuse a missing or readable Core secrets file
+  assert:
+    that:
+      - komodo_secrets.stat.exists
+      - komodo_secrets.stat.pw_name == "root"
+      - komodo_secrets.stat.mode == "0600"
+    fail_msg: Create /opt/docker/komodo/secrets.env, owner root, mode 0600, from the empty example.
+
+- name: Refuse sample Core credentials
+  command:
+    argv:
+      - python3
+      - "{{ role_path }}/files/komodo_access.py"
+      - check-core-secrets
+      - "{{ komodo_base_dir }}/secrets.env"
+  changed_when: false
+
+- name: Create the private certificate
+  command:
+    argv:
+      - openssl
+      - req
+      - -x509
+      - -newkey
+      - rsa:2048
+      - -keyout
+      - "{{ komodo_base_dir }}/tls/key.pem"
+      - -out
+      - "{{ komodo_base_dir }}/tls/cert.pem"
+      - -days
+      - "825"
+      - -nodes
+      - -subj
+      - /CN=komodo
+      - -addext
+      - "subjectAltName=IP:{{ komodo_vpn_address }}"
+  args:
+    creates: "{{ komodo_base_dir }}/tls/cert.pem"
+
+- name: Keep the certificate key private
+  file:
+    path: "{{ item.path }}"
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - path: "{{ komodo_base_dir }}/tls/key.pem"
+      mode: "0600"
+    - path: "{{ komodo_base_dir }}/tls/cert.pem"
+      mode: "0644"
+
+- name: Read the certificate name
+  command:
+    argv:
+      - openssl
+      - x509
+      - -in
+      - "{{ komodo_base_dir }}/tls/cert.pem"
+      - -noout
+      - -ext
+      - subjectAltName
+  register: komodo_cert_name
+  changed_when: false
+
+- name: Refuse a certificate for a different address
+  assert:
+    that: komodo_vpn_address in komodo_cert_name.stdout
+    fail_msg: The existing certificate is not for this VPN address. Remove it only if you intend to replace it.
+
+- name: Render the Core compose file
+  command:
+    argv:
+      - python3
+      - "{{ role_path }}/files/komodo_access.py"
+      - render-core
+      - --address
+      - "{{ komodo_vpn_address }}"
+      - --dest
+      - "{{ komodo_base_dir }}/docker-compose.yaml"
+  register: komodo_core_render
+  changed_when: komodo_core_render.stdout | trim == "wrote"
+
+- name: Keep the compose file private
+  file:
+    path: "{{ komodo_base_dir }}/docker-compose.yaml"
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Install the restore script
+  copy:
+    src: komodo-restore
+    dest: "{{ komodo_restore_script }}"
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Start Core and the database
+  community.docker.docker_compose_v2:
+    project_src: "{{ komodo_base_dir }}"
+    project_name: komodo
+    state: present
+    pull: missing
+
+- name: Wait for the encryption key
+  wait_for:
+    path: "{{ komodo_base_dir }}/core-keys/encryption.key"
+    state: present
+    timeout: 60
+
+- name: Wait for the Core key
+  wait_for:
+    path: "{{ komodo_base_dir }}/core-keys/core.key"
+    state: present
+    timeout: 60
+
+- name: Back up the keys apart from the database
+  copy:
+    src: "{{ komodo_base_dir }}/core-keys/{{ item }}"
+    dest: "{{ komodo_key_backup_dir }}/{{ item }}"
+    owner: root
+    group: root
+    mode: "0600"
+    remote_src: true
+  loop:
+    - encryption.key
+    - core.key
